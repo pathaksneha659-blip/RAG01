@@ -1,0 +1,22 @@
+[
+  {"question":"How many paid vacation days do employees receive each year?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":1}]},
+  {"question":"How many paid sick-leave days are provided annually?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":2}]},
+  {"question":"When must remote employees attend the weekly team meeting?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":3}]},
+  {"question":"What is the deadline for submitting an expense report?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":4}]},
+  {"question":"What is the yearly course reimbursement limit?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":5}]},
+  {"question":"How long is paid parental leave for new parents?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":6}]},
+  {"question":"How often may an employee request a laptop replacement?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":7}]},
+  {"question":"What are the standard office hours?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":8}]},
+  {"question":"How quickly should a lost company device be reported to IT?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":9}]},
+  {"question":"On which holiday is the office closed in September?","expected_sources":[{"filename":"sample_employee_handbook.pdf","page_number":10}]},
+  {"question":"What is the minimum company password length?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":1}]},
+  {"question":"Is multi-factor authentication required for company email?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":2}]},
+  {"question":"When is the IT help desk open on weekdays?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":3}]},
+  {"question":"At what time are team folders backed up every night?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":4}]},
+  {"question":"Who must approve new software installation?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":5}]},
+  {"question":"Which Wi-Fi network should visitors use?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":6}]},
+  {"question":"Where should suspicious emails be forwarded?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":7}]},
+  {"question":"When do employees need to use the company VPN?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":8}]},
+  {"question":"How many minutes of inactivity cause a laptop to lock?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":9}]},
+  {"question":"Who should request account removal when an employee leaves?","expected_sources":[{"filename":"sample_it_guide.pdf","page_number":10}]}
+]
