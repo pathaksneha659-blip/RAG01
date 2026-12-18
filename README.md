@@ -1,8 +1,21 @@
 # Document Q&A with Citations (RAG)
 
+[![Open the live Streamlit app](https://img.shields.io/badge/Live%20demo-Open%20app-ff4b4b?logo=streamlit&logoColor=white)](https://p7k9p33xmywtvcdkbnxifh.streamlit.app/)
+
 A beginner-friendly local project for asking questions about multiple PDFs. It extracts
 text page by page, stores page-aware chunks in ChromaDB, retrieves relevant evidence,
 and asks a Groq chat model to answer with filename and page citations.
+
+## Live demo
+
+Try the [deployed Streamlit app](https://p7k9p33xmywtvcdkbnxifh.streamlit.app/). It has
+three tabs: **Upload PDFs** to index documents, **Ask a question** to get answers with
+citations and retrieved evidence, and **Documents** to list or delete indexed PDFs.
+Chunk size, overlap, top-k, and the backend URL are adjustable in the sidebar.
+
+The deployed UI's backend URL defaults to `http://localhost:8000`. For the live app to
+index and answer questions, set this to a publicly reachable FastAPI URL; `localhost`
+in the hosted app is not your local WSL machine.
 
 ## What this project does
 
@@ -22,6 +35,36 @@ and asks a Groq chat model to answer with filename and page citations.
 
 The reference excerpts are explicitly treated as untrusted data rather than instructions.
 This helps reduce prompt-injection risk but is not a security guarantee.
+
+## Application visualization
+
+The deployed interface and the RAG request flow are represented below:
+
+```mermaid
+flowchart LR
+    subgraph UI["Deployed Streamlit UI"]
+        direction TB
+        Controls["Sidebar<br/>Backend URL / chunk size / overlap / top-k"]
+        Upload["Upload PDFs tab"]
+        Ask["Ask a question tab"]
+        Library["Documents tab"]
+    end
+
+    Upload -->|"PDF + chunk settings"| API["FastAPI"]
+    API --> PDF["PyMuPDF<br/>page extraction"]
+    PDF --> Split["Chunking<br/>with page citations"]
+    Split --> Embed["FastEmbed<br/>local embeddings"]
+    Embed --> Chroma[("ChromaDB")]
+
+    Ask -->|"question + top-k"| API
+    API --> Retrieve["Similarity retrieval"]
+    Chroma --> Retrieve
+    Retrieve -->|"relevant excerpts"| Groq["Groq chat model"]
+    Groq -->|"answer + citations"| Ask
+
+    Library <-->|list / delete| API
+    Controls -. configures requests .-> API
+```
 
 ## Project layout
 
