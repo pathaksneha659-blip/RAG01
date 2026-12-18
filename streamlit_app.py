@@ -104,7 +104,7 @@ with ask_tab:
                 + (
                     f"Estimated answer cost: ${result['api_cost_usd']:.6f}"
                     if result["api_cost_usd"] is not None
-                    else "Answer cost unavailable for this model"
+                    else "Groq API costs are not estimated"
                 )
             )
             st.caption(result["cost_note"])

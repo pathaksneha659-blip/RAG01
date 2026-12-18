@@ -5,11 +5,11 @@ import time
 from typing import Any
 from uuid import uuid4
 
+from langchain_community.embeddings import FastEmbedEmbeddings
 from langchain_chroma import Chroma
-from langchain_community.callbacks.manager import get_openai_callback
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_groq import ChatGroq
 
 from app.config import Settings, get_settings
 from app.pdf_processing import extract_pdf_pages, safe_filename, split_pages
@@ -18,15 +18,8 @@ logger = logging.getLogger(__name__)
 REFUSAL = "I don't know based on the documents provided."
 
 
-def _known_cost(total_tokens: int, total_cost: float) -> float | None:
-    """Return callback-reported cost only when the model's pricing is known."""
-    if total_tokens == 0 or total_cost <= 0:
-        return None
-    return round(total_cost, 8)
-
-
 class RagService:
-    """Owns the Chroma collection and the OpenAI-backed RAG operations."""
+    """Owns the Chroma collection and RAG operations."""
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
@@ -35,9 +28,8 @@ class RagService:
     def _store(self) -> Chroma:
         """Create the persistent vector store the first time an operation needs it."""
         if self._vector_store is None:
-            embeddings = OpenAIEmbeddings(
-                model=self.settings.openai_embedding_model,
-                api_key=self.settings.api_key(),
+            embeddings = FastEmbedEmbeddings(
+                model_name="BAAI/bge-small-en-v1.5",
             )
             self._vector_store = Chroma(
                 collection_name=self.settings.chroma_collection,
@@ -182,23 +174,22 @@ class RagService:
             f"Document excerpts:\n{context}\n\nQuestion: {cleaned_question}"
         )
 
-        model = ChatOpenAI(
-            model=self.settings.openai_model,
+        model = ChatGroq(
+            model=self.settings.groq_model,
             temperature=0,
-            api_key=self.settings.api_key(),
+            api_key=self.settings.require_groq_api_key(),
         )
-        with get_openai_callback() as callback:
-            response = model.invoke(
-                [
-                    SystemMessage(
-                        content=(
-                            "You are a careful document question-answering assistant. "
-                            "Only make claims supported by the provided excerpts."
-                        )
-                    ),
-                    HumanMessage(content=prompt),
-                ]
-            )
+        response = model.invoke(
+            [
+                SystemMessage(
+                    content=(
+                        "You are a careful document question-answering assistant. "
+                        "Only make claims supported by the provided excerpts."
+                    )
+                ),
+                HumanMessage(content=prompt),
+            ]
+        )
 
         answer = str(response.content).strip()
         if not answer:
@@ -214,11 +205,8 @@ class RagService:
             "sources": sources,
             "retrieved_chunks": retrieved,
             "latency_seconds": round(time.perf_counter() - started, 4),
-            "api_cost_usd": _known_cost(callback.total_tokens, callback.total_cost),
-            "cost_note": (
-                "Estimated by LangChain's model pricing table for answer generation; "
-                "embedding and indexing costs are not included."
-            ),
+            "api_cost_usd": None,
+            "cost_note": "Groq API costs are not estimated by this application.",
         }
 
     @staticmethod

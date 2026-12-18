@@ -2,7 +2,7 @@
 
 A beginner-friendly local project for asking questions about multiple PDFs. It extracts
 text page by page, stores page-aware chunks in ChromaDB, retrieves relevant evidence,
-and asks an OpenAI chat model to answer with filename and page citations.
+and asks a Groq chat model to answer with filename and page citations.
 
 ## What this project does
 
@@ -11,15 +11,14 @@ and asks an OpenAI chat model to answer with filename and page citations.
    and one-based page number. Scanned PDFs need OCR before they can be used.
 3. LangChain's recursive character splitter makes configurable, overlapping chunks.
    The metadata is copied to every chunk.
-4. OpenAI embeddings vectorize the chunks. ChromaDB stores them in a local persistent
-   collection so an API restart does not remove the index.
+4. FastEmbed generates local ONNX text embeddings for the chunks. ChromaDB stores
+   them in a local persistent collection so an API restart does not remove the index.
 5. A question is embedded and compared with stored vectors; the configured top-k
    chunks are returned with relevance scores.
 6. If no retrieved score clears the relevance threshold, the API refuses to answer.
    Otherwise a zero-temperature chat model receives only the retrieved evidence and
    must cite each factual claim as `[filename, page N]`.
-7. The UI shows the answer, source pages, retrieved text, latency, and available
-   answer-generation cost estimate.
+7. The UI shows the answer, source pages, retrieved text, latency, and Groq cost note.
 
 The reference excerpts are explicitly treated as untrusted data rather than instructions.
 This helps reduce prompt-injection risk but is not a security guarantee.
@@ -29,7 +28,7 @@ This helps reduce prompt-injection risk but is not a security guarantee.
 | Path | Purpose |
 | --- | --- |
 | `app/__init__.py` | Marks `app` as the Python package used by the API modules. |
-| `app/config.py` | Validates environment settings and provides the OpenAI key. |
+| `app/config.py` | Validates environment settings and provides the Groq key. |
 | `app/logging_config.py` | Sets a consistent, content-safe log format. |
 | `app/pdf_processing.py` | Sanitizes filenames, extracts PDF pages, and splits chunks. |
 | `app/rag.py` | Implements Chroma persistence, ingestion, retrieval, answering, and deletion. |
@@ -48,33 +47,35 @@ This helps reduce prompt-injection risk but is not a security guarantee.
 
 ## Local setup
 
-Python 3.11 or newer is recommended. From the project root:
+Python 3.11 or newer is recommended. From the project root in WSL Ubuntu:
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+```bash
+python3 -m venv .venv-linux
+source .venv-linux/bin/activate
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
 ```
 
-Edit `.env` and set `OPENAI_API_KEY` to your own key. Do not commit `.env`. The project
-uses the OpenAI API for both embeddings and answer generation; those calls can incur
-charges.
+If you do not already have a `.env`, copy `.env.example` to `.env` and set
+`GROQ_API_KEY` to your own key. Do not commit `.env`. Embeddings run locally; Groq is
+used for answer generation and evaluation.
 
 Create sample PDFs (optional):
 
-```powershell
+```bash
 python -m scripts.create_sample_pdfs
 ```
 
-Run the API and UI in separate terminals, both from the project root:
+Run the API and UI in separate WSL terminals, both from the project root. Activate the
+virtual environment in each terminal:
 
-```powershell
-uvicorn app.main:app --reload
+```bash
+source .venv-linux/bin/activate
+python -m uvicorn app.main:app --reload --host 0.0.0.0
 ```
 
-```powershell
-streamlit run streamlit_app.py
+```bash
+source .venv-linux/bin/activate
+python -m streamlit run streamlit_app.py --server.address 0.0.0.0
 ```
 
 Open the Streamlit URL printed by the command (normally `http://localhost:8501`). The
@@ -89,11 +90,10 @@ The sample PDF generator creates `sample_pdfs/sample_employee_handbook.pdf` and
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | unset | Required for embedding and generation requests. |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Chat model for answers and the faithfulness judge. |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding model used by Chroma. |
+| `GROQ_API_KEY` | unset | Required for answer generation and evaluation. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq-served chat model for answers and the faithfulness judge; no OpenAI credentials are used. |
 | `CHROMA_DIR` | `chroma_db` | Local persistent vector database directory. |
-| `CHROMA_COLLECTION` | `document_pages` | Chroma collection name. |
+| `CHROMA_COLLECTION` | `document_pages_hf` | Chroma collection for local FastEmbed vectors. |
 | `DEFAULT_CHUNK_SIZE` | `800` | Default chunk length in characters. |
 | `DEFAULT_CHUNK_OVERLAP` | `120` | Default overlap in characters. |
 | `DEFAULT_TOP_K` | `4` | Default number of chunks retrieved. |
@@ -104,12 +104,16 @@ The upload screen can override chunk size and overlap for new PDFs. The question
 can override top-k. The relevance threshold is an application setting and should be
 calibrated against your own corpus and embedding model.
 
+The embedding model change makes previous vectors incompatible. The new collection
+name keeps the old collection untouched; re-upload PDFs to build the local-embedding
+index.
+
 ## Evaluation
 
-The evaluation makes real OpenAI calls. First start the API and index the two sample
+The evaluation makes real Groq calls. First start the API and index the two sample
 PDFs, then run:
 
-```powershell
+```bash
 python -m scripts.evaluate
 ```
 
@@ -117,15 +121,14 @@ The runner reports:
 
 - **Retrieval hit rate:** fraction of questions where an expected filename and page
   appear among the top-k retrieved chunks.
-- **Faithfulness:** average 0-to-1 score from an additional OpenAI judge call checking
+- **Faithfulness:** average 0-to-1 score from an additional Groq judge call checking
   whether factual answer claims are supported by retrieved chunks. This is an LLM
   estimate, not a human-verified guarantee. A refusal with no factual claims is scored
   as fully faithful (1.0).
 - **Latency:** mean API-reported question latency, including retrieval and answer
   generation.
-- **API cost:** LangChain callback estimates for answer and judge calls, when the
-  configured model is covered by its pricing table. A null total means at least one
-  call's price was unavailable. Question and PDF embedding/indexing costs are excluded.
+- **API cost:** not estimated by this application. Check Groq's current pricing and
+  usage dashboard. Question and PDF embeddings run locally.
 
 An optional report path can be supplied with `--output evaluation/report.json`.
 No evaluation results are claimed here; run the command against the documents you
@@ -134,9 +137,9 @@ threshold, models, and network.
 
 ## Tests
 
-The tests do not need an OpenAI key or a running server:
+The tests do not need a Groq key or a running server:
 
-```powershell
+```bash
 python -m pytest -q
 ```
 
@@ -198,8 +201,9 @@ reviewed OCR strategy as required by your data.
 
 ## Module walkthrough
 
-- `app/config.py`: `Settings` declares and validates environment values; `api_key()`
-  gives a setup message when the secret is missing; `get_settings()` caches settings.
+- `app/config.py`: `Settings` declares and validates environment values;
+  `require_groq_api_key()` gives a setup message when the secret is missing;
+  `get_settings()` caches settings.
 - `app/logging_config.py`: `configure_logging()` sets timestamped logs without
   writing question text or document text.
 - `app/pdf_processing.py`: `safe_filename()` strips uploaded path components;
@@ -211,7 +215,7 @@ reviewed OCR strategy as required by your data.
   `list_documents()` groups chunks by uploaded document;
   `delete_document()` removes all chunks for one upload;
   `answer_question()` retrieves evidence, abstains below threshold, prompts the model
-  with retrieved context, and returns citations, raw chunks, latency, and known cost;
+  with retrieved context, and returns citations, raw chunks, and latency;
   `_unique_sources()` removes duplicate page citations.
 - `app/main.py`: `get_rag_service()` reuses one service per process;
   `health()` exposes the liveness check; `upload_documents()` indexes multiple files
@@ -238,7 +242,8 @@ reviewed OCR strategy as required by your data.
 - **A page is the provenance unit.** Text is extracted one page at a time and the
   filename/page metadata is copied to every chunk, so answer sources remain traceable.
 - **The service is lazy.** Chroma and model clients are created only when an operation
-  needs them; importing the API does not require an immediate OpenAI request.
+  needs them; importing the API does not require an immediate Groq request. Embeddings
+  are computed locally with FastEmbed and ONNX Runtime.
 - **The model sees only retrieved evidence.** The system prompt prohibits outside
   knowledge, retrieved excerpts are marked as untrusted data, and low-relevance
   retrieval short-circuits to a fixed refusal. Prompt instructions are not a formal
@@ -248,6 +253,5 @@ reviewed OCR strategy as required by your data.
 - **Evaluation uses separate signals.** Retrieval hit rate checks expected pages,
   faithfulness uses an LLM judge, and latency measures the API request; a single score
   would obscure which stage failed.
-- **Costs are deliberately conservative.** Only answer and judge callbacks are
-  counted. Query and document embeddings are excluded, and unknown model pricing is
-  shown as unavailable rather than a misleading zero.
+- **Costs are deliberately conservative.** Groq call costs are not estimated by the
+  application; query and document embedding runs are local.

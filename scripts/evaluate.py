@@ -8,8 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from langchain_community.callbacks.manager import get_openai_callback
-from langchain_openai import ChatOpenAI
+from langchain_groq import ChatGroq
 
 from app.config import get_settings
 from app.logging_config import configure_logging
@@ -55,9 +54,12 @@ def judge_faithfulness(
         "inside the excerpts.\n\n"
         f"Question: {question}\nAnswer: {answer}\nEvidence:\n{context}"
     )
-    judge = ChatOpenAI(model=model_name, temperature=0, api_key=get_settings().api_key())
-    with get_openai_callback() as callback:
-        response = judge.invoke(prompt)
+    judge = ChatGroq(
+        model=model_name,
+        temperature=0,
+        api_key=get_settings().require_groq_api_key(),
+    )
+    response = judge.invoke(prompt)
     try:
         result = json.loads(str(response.content))
         score = float(result["score"])
@@ -67,12 +69,7 @@ def judge_faithfulness(
         raise RuntimeError(
             f"Faithfulness judge returned invalid JSON: {response.content}"
         ) from error
-    cost = (
-        round(callback.total_cost, 8)
-        if callback.total_tokens and callback.total_cost > 0
-        else None
-    )
-    return score, cost
+    return score, None
 
 
 def load_dataset(path: Path = DATASET) -> list[dict[str, Any]]:
@@ -108,7 +105,7 @@ def run_evaluation(api_url: str, dataset: list[dict[str, Any]]) -> dict[str, Any
                 item["question"],
                 result["answer"],
                 result["retrieved_chunks"],
-                settings.openai_model,
+                settings.groq_model,
             )
         except requests.RequestException as error:
             raise RuntimeError(
@@ -158,9 +155,8 @@ def run_evaluation(api_url: str, dataset: list[dict[str, Any]]) -> dict[str, Any
         ),
         "api_cost_usd": round(sum(measured_costs), 8) if cost_complete else None,
         "cost_note": (
-            "Estimated OpenAI answer and judge costs; question and document "
-            "embedding/indexing costs are excluded. Total is null if pricing was "
-            "unavailable for any call."
+            "Groq answer and judge costs are not estimated by this application. "
+            "Question and document embeddings run locally."
         ),
         "results": rows,
     }
